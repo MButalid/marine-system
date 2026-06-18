@@ -1,577 +1,336 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useOrgStore } from '../stores/orgStore';
+import React, { useState, useEffect } from 'react';
+import { useOrgStore, type Company } from '../stores/orgStore';
 import { useAuthStore } from '../stores/authStore';
 import {
   SaveRegular,
   DeleteRegular,
   AddRegular,
-  ArrowUploadRegular,
-  LockClosedRegular,
+  ImageRegular,
   CheckmarkRegular,
   DismissRegular,
-  BuildingMultipleRegular,
-  MoneySettingsRegular,
-  EditRegular
+  LockClosedRegular
 } from '@fluentui/react-icons';
 
-type SubTab = 'profile' | 'currencies' | 'companies';
-
 export const OrgSetup: React.FC = () => {
-  const org = useOrgStore();
   const user = useAuthStore((state) => state.user);
-  const isAdmin = user?.role === 'admin';
+  const isReadOnly = user?.role === 'viewer';
 
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>('profile');
+  // Org details state
+  const {
+    name,
+    logo,
+    baseCurrency,
+    currencyRates,
+    companies,
+    updateOrgDetails,
+    addCurrencyRate,
+    updateCurrencyRate,
+    deleteCurrencyRate,
+    addCompany,
+    updateCompany,
+    deleteCompany
+  } = useOrgStore();
 
-  // ==========================================
-  // PROFILE STATE & HANDLERS
-  // ==========================================
-  const [profileName, setProfileName] = useState(org.name);
-  const [profileLogo, setProfileLogo] = useState(org.logo);
-  const [profileCurrency, setProfileCurrency] = useState(org.baseCurrency);
-  const [profileSuccessMsg, setProfileSuccessMsg] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [localName, setLocalName] = useState(name);
+  const [localLogo, setLocalLogo] = useState(logo);
+  const [localBaseCurrency, setLocalBaseCurrency] = useState(baseCurrency);
+  const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Sync state if store updates
+  // Sync local state when store changes
   useEffect(() => {
-    setProfileName(org.name);
-    setProfileLogo(org.logo);
-    setProfileCurrency(org.baseCurrency);
-  }, [org.name, org.logo, org.baseCurrency]);
+    setLocalName(name);
+    setLocalLogo(logo);
+    setLocalBaseCurrency(baseCurrency);
+  }, [name, logo, baseCurrency]);
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isAdmin) return;
+  // Exchange rates inline editing state
+  const [newCurrency, setNewCurrency] = useState('');
+  const [newRate, setNewRate] = useState<number | ''>('');
+  const [editingCurrency, setEditingCurrency] = useState<string | null>(null);
+  const [editingRateValue, setEditingRateValue] = useState<number | ''>('');
+
+  // Companies inline editing state
+  const [newCompanyName, setNewCompanyName] = useState('');
+  const [newCompanyPool, setNewCompanyPool] = useState<'crew' | 'vessel' | 'both'>('both');
+  const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
+  const [editingCompanyName, setEditingCompanyName] = useState('');
+  const [editingCompanyPool, setEditingCompanyPool] = useState<'crew' | 'vessel' | 'both'>('both');
+
+  // Handle Logo Upload to Base64
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isReadOnly) return;
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    // FileReader to convert to Base64
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        setProfileLogo(reader.result);
+    if (file) {
+      // Validate file type
+      if (!file.type.match('image.*')) {
+        alert('Please select an image file (PNG/JPG).');
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      // Read as base64
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64String = reader.result as string;
+        setLocalLogo(base64String);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
-  const saveProfile = (e: React.FormEvent) => {
+  const handleProfileSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
-    org.updateOrgDetails(profileName, profileLogo, profileCurrency);
-    setProfileSuccessMsg(true);
-    setTimeout(() => setProfileSuccessMsg(false), 3000);
+    if (isReadOnly) return;
+    updateOrgDetails(localName, localLogo, localBaseCurrency);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 3000);
   };
 
-  // ==========================================
-  // CURRENCIES MATRIX STATE & HANDLERS
-  // ==========================================
-  const [newCurrCode, setNewCurrCode] = useState('');
-  const [newCurrRate, setNewCurrRate] = useState('');
-  const [editCurrCode, setEditCurrCode] = useState<string | null>(null);
-  const [editCurrRateVal, setEditCurrRateVal] = useState('');
-
-  const handleAddCurrency = (e: React.FormEvent) => {
+  // Currency Actions
+  const handleAddRate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin || !newCurrCode || !newCurrRate) return;
-    const rateVal = parseFloat(newCurrRate);
-    if (isNaN(rateVal) || rateVal <= 0) return;
+    if (isReadOnly || !newCurrency || newRate === '') return;
     
-    org.addCurrencyRate(newCurrCode, rateVal);
-    setNewCurrCode('');
-    setNewCurrRate('');
+    // Check if duplicate
+    if (currencyRates.some((r) => r.currency === newCurrency.toUpperCase())) {
+      alert('This currency rate is already defined.');
+      return;
+    }
+
+    addCurrencyRate(newCurrency.toUpperCase(), Number(newRate));
+    setNewCurrency('');
+    setNewRate('');
   };
 
-  const handleStartEditCurrency = (currency: string, currentRate: number) => {
-    if (!isAdmin) return;
-    setEditCurrCode(currency);
-    setEditCurrRateVal(currentRate.toString());
+  const startEditingRate = (currency: string, currentRate: number) => {
+    if (isReadOnly) return;
+    setEditingCurrency(currency);
+    setEditingRateValue(currentRate);
   };
 
-  const handleSaveCurrencyEdit = (currency: string) => {
-    if (!isAdmin) return;
-    const rateVal = parseFloat(editCurrRateVal);
-    if (isNaN(rateVal) || rateVal <= 0) return;
-
-    org.updateCurrencyRate(currency, rateVal);
-    setEditCurrCode(null);
+  const saveEditedRate = (currency: string) => {
+    if (isReadOnly || editingRateValue === '') return;
+    updateCurrencyRate(currency, Number(editingRateValue));
+    setEditingCurrency(null);
+    setEditingRateValue('');
   };
 
-  // ==========================================
-  // COMPANY POOLS STATE & HANDLERS
-  // ==========================================
-  const [newCompName, setNewCompName] = useState('');
-  const [newCompPool, setNewCompPool] = useState<'crew' | 'vessel' | 'both'>('both');
-  const [editCompId, setEditCompId] = useState<string | null>(null);
-  const [editCompName, setEditCompName] = useState('');
-  const [editCompPool, setEditCompPool] = useState<'crew' | 'vessel' | 'both'>('both');
-
+  // Company Actions
   const handleAddCompany = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin || !newCompName) return;
-    org.addCompany(newCompName, newCompPool);
-    setNewCompName('');
-    setNewCompPool('both');
+    if (isReadOnly || !newCompanyName) return;
+    addCompany(newCompanyName, newCompanyPool);
+    setNewCompanyName('');
+    setNewCompanyPool('both');
   };
 
-  const handleStartEditCompany = (id: string, name: string, poolType: 'crew' | 'vessel' | 'both') => {
-    if (!isAdmin) return;
-    setEditCompId(id);
-    setEditCompName(name);
-    setEditCompPool(poolType);
+  const startEditingCompany = (company: Company) => {
+    if (isReadOnly) return;
+    setEditingCompanyId(company.id);
+    setEditingCompanyName(company.name);
+    setEditingCompanyPool(company.poolType);
   };
 
-  const handleSaveCompanyEdit = (id: string) => {
-    if (!isAdmin || !editCompName) return;
-    org.updateCompany(id, editCompName, editCompPool);
-    setEditCompId(null);
+  const saveEditedCompany = (id: string) => {
+    if (isReadOnly || !editingCompanyName) return;
+    updateCompany(id, editingCompanyName, editingCompanyPool);
+    setEditingCompanyId(null);
+    setEditingCompanyName('');
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-white select-text">
+    <div className="flex-1 overflow-y-auto bg-gray-50 p-6 space-y-6 select-text">
       
-      {/* 1. Header Banner & RBAC Warnings */}
-      <div className="bg-gray-150 p-4 border-b border-gray-300 flex items-center justify-between select-none">
-        <div>
-          <h2 className="text-base font-bold text-gray-800 flex items-center space-x-2">
-            <span>Enterprise System Settings</span>
-          </h2>
-          <p className="text-xs text-gray-500 mt-0.5">Configure organization profiles, base currencies, exchange rates, and active fleets.</p>
+      {/* Viewer Lockout Banner */}
+      {isReadOnly && (
+        <div className="p-3 bg-amber-50 border-l-4 border-amber-500 text-amber-800 text-xs font-semibold flex items-center space-x-2.5 shadow-sm">
+          <LockClosedRegular className="h-4 w-4 shrink-0 text-amber-600" />
+          <span>Read-only Mode: You are logged in as a Viewer. Setup modifications and action cells are disabled.</span>
         </div>
+      )}
 
-        {!isAdmin && (
-          <div className="flex items-center space-x-2 bg-amber-50 border border-amber-300 text-amber-800 px-3 py-1.5 text-xs font-semibold shadow-sm animate-pulse">
-            <LockClosedRegular className="h-4 w-4 text-amber-600" />
-            <span>Read-only Mode (Viewer Access)</span>
-          </div>
-        )}
-      </div>
-
-      {/* 2. Sub-tab Selection */}
-      <div className="flex bg-gray-50 border-b border-gray-300 px-4 select-none">
-        <button
-          onClick={() => setActiveSubTab('profile')}
-          className={`px-4 py-2.5 text-xs font-semibold cursor-pointer border-b-2 transition-all ${
-            activeSubTab === 'profile'
-              ? 'border-primary text-primary font-bold bg-white'
-              : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          General Profile
-        </button>
-        <button
-          onClick={() => setActiveSubTab('currencies')}
-          className={`px-4 py-2.5 text-xs font-semibold cursor-pointer border-b-2 transition-all ${
-            activeSubTab === 'currencies'
-              ? 'border-primary text-primary font-bold bg-white'
-              : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          Exchange Rates Matrix
-        </button>
-        <button
-          onClick={() => setActiveSubTab('companies')}
-          className={`px-4 py-2.5 text-xs font-semibold cursor-pointer border-b-2 transition-all ${
-            activeSubTab === 'companies'
-              ? 'border-primary text-primary font-bold bg-white'
-              : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-100'
-          }`}
-        >
-          Company Pools
-        </button>
-      </div>
-
-      {/* 3. Panel Container */}
-      <div className="flex-1 overflow-y-auto p-6 max-w-4xl w-full">
+      {/* Main Grid: General Profile & Exchange Rates side by side */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
-        {/* ================================================================ */}
-        {/* PROFILE SUB-TAB PANEL */}
-        {/* ================================================================ */}
-        {activeSubTab === 'profile' && (
-          <form onSubmit={saveProfile} className="space-y-6">
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Left Side: General Profile (5 Cols) */}
+        <div className="lg:col-span-5 bg-white border border-gray-300 shadow-sm flex flex-col">
+          <div className="bg-gray-150 px-4 py-2.5 border-b border-gray-300 font-bold text-xs text-gray-700 uppercase tracking-wider flex items-center justify-between">
+            <span>General Corporate Profile</span>
+            {saveSuccess && (
+              <span className="text-green-600 normal-case font-semibold text-[11px] animate-pulse">
+                ✓ Saved successfully!
+              </span>
+            )}
+          </div>
+          <form onSubmit={handleProfileSave} className="p-5 space-y-4">
+            {/* Org Name */}
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-gray-600 uppercase tracking-wider">
+                Organization Name
+              </label>
+              <input
+                type="text"
+                disabled={isReadOnly}
+                value={localName}
+                onChange={(e) => setLocalName(e.target.value)}
+                required
+                className="w-full border border-gray-300 px-3 py-1.5 text-sm text-gray-800 focus:border-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
+                placeholder="Enter organization name"
+              />
+            </div>
+
+            {/* Base Currency */}
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-gray-600 uppercase tracking-wider">
+                Base Accounting Currency
+              </label>
+              <select
+                disabled={isReadOnly}
+                value={localBaseCurrency}
+                onChange={(e) => setLocalBaseCurrency(e.target.value)}
+                className="w-full border border-gray-300 px-3 py-1.5 text-sm text-gray-800 focus:border-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
+              >
+                <option value="USD">USD - US Dollar ($)</option>
+                <option value="EUR">EUR - Euro (€)</option>
+                <option value="NOK">NOK - Norwegian Krone (kr)</option>
+                <option value="PHP">PHP - Philippine Peso (₱)</option>
+                <option value="GBP">GBP - British Pound (£)</option>
+              </select>
+            </div>
+
+            {/* Logo Uploader */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-gray-600 uppercase tracking-wider">
+                Corporate Logo
+              </label>
               
-              {/* Left Column: Form Details */}
-              <div className="md:col-span-2 space-y-4">
-                
-                {/* Org Name */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider">
-                    Organization Name
-                  </label>
-                  <input
-                    type="text"
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    disabled={!isAdmin}
-                    required
-                    className="w-full border border-gray-300 px-3 py-2 text-sm text-gray-800 focus:border-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
-                    placeholder="Enter corporate identity name"
-                  />
-                </div>
-
-                {/* Base Currency */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider">
-                    Base Currency
-                  </label>
-                  <select
-                    value={profileCurrency}
-                    onChange={(e) => setProfileCurrency(e.target.value)}
-                    disabled={!isAdmin}
-                    className="w-full border border-gray-300 px-3 py-2 bg-white text-sm text-gray-800 focus:border-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
-                  >
-                    <option value="USD">USD - United States Dollar ($)</option>
-                    <option value="EUR">EUR - Euro (€)</option>
-                    <option value="NOK">NOK - Norwegian Krone (kr)</option>
-                    <option value="PHP">PHP - Philippine Peso (₱)</option>
-                    <option value="GBP">GBP - British Pound Sterling (£)</option>
-                  </select>
-                </div>
-
-              </div>
-
-              {/* Right Column: Logo Box & Uploader */}
-              <div className="flex flex-col items-center justify-start border border-gray-200 bg-gray-50 p-4 shadow-sm space-y-3">
-                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider text-center">
-                  Corporate Emblem Logo
-                </span>
-                
-                {/* Constrained Box - Aspect ratio preserved, no stretch */}
-                <div className="w-40 h-[52px] border border-gray-300 bg-white flex items-center justify-center overflow-hidden shadow-inner">
-                  {profileLogo ? (
-                    <img
-                      src={profileLogo}
-                      alt="Logo Preview"
-                      className="max-w-full max-h-full object-contain"
-                    />
+              {/* Logo Preview box */}
+              <div className="flex items-center space-x-4">
+                <div className="w-40 h-[52px] border border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden shadow-inner">
+                  {localLogo ? (
+                    <img src={localLogo} alt="Corporate Logo Preview" className="max-w-full max-h-full object-contain" />
                   ) : (
-                    <span className="text-[10px] text-gray-400 font-semibold italic">No Logo Loaded</span>
+                    <span className="text-[10px] text-gray-400 font-semibold uppercase">No Logo</span>
                   )}
                 </div>
 
-                {isAdmin ? (
-                  <div className="w-full text-center">
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handleLogoUpload}
-                      accept="image/png, image/jpeg, image/jpg"
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-xs font-semibold text-gray-700 shadow-sm cursor-pointer"
-                    >
-                      <ArrowUploadRegular className="h-4 w-4 text-primary" />
-                      <span>Change Emblem</span>
-                    </button>
-                    <span className="block text-[9px] text-gray-400 mt-1">
-                      PNG/JPG. Min 160×52px recommended.
+                {!isReadOnly && (
+                  <div className="flex-1 flex flex-col justify-center space-y-1">
+                    <label className="inline-flex items-center space-x-1.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold px-3 py-1.5 border border-gray-300 text-xs cursor-pointer shadow-sm w-fit transition-colors">
+                      <ImageRegular className="h-4 w-4" />
+                      <span>Upload Logo</span>
+                      <input
+                        type="file"
+                        accept="image/png, image/jpeg"
+                        onChange={handleLogoChange}
+                        className="hidden"
+                      />
+                    </label>
+                    <span className="text-[10px] text-gray-400 leading-normal">
+                      PNG/JPG. Recommended min. 160×52px. Aspect preserved.
                     </span>
                   </div>
-                ) : (
-                  <span className="text-[10px] text-gray-400 italic">Logo modifications locked</span>
                 )}
-
               </div>
             </div>
 
-            {/* Profile Submit */}
-            {isAdmin && (
-              <div className="pt-4 border-t border-gray-200 flex items-center space-x-3">
+            {/* Profile Save Button */}
+            {!isReadOnly && (
+              <div className="pt-2">
                 <button
                   type="submit"
-                  className="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-5 text-xs shadow-sm flex items-center space-x-2 transition-colors cursor-pointer"
+                  className="w-full bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 text-xs transition-colors flex items-center justify-center space-x-1.5 shadow-sm cursor-pointer"
                 >
                   <SaveRegular className="h-4 w-4" />
-                  <span>Save Profile Settings</span>
+                  <span>Save Organization Profile</span>
                 </button>
-
-                {profileSuccessMsg && (
-                  <span className="text-xs text-green-600 font-bold flex items-center space-x-1 animate-bounce">
-                    <CheckmarkRegular className="h-4 w-4" />
-                    <span>Settings updated successfully!</span>
-                  </span>
-                )}
               </div>
             )}
-
           </form>
-        )}
+        </div>
 
-        {/* ================================================================ */}
-        {/* EXCHANGE RATES PANEL */}
-        {/* ================================================================ */}
-        {activeSubTab === 'currencies' && (
-          <div className="space-y-6">
-            
-            {/* Header description */}
-            <div className="p-3 bg-gray-50 border border-gray-200 text-xs text-gray-600 flex items-center space-x-2 select-none">
-              <MoneySettingsRegular className="h-4 w-4 text-primary shrink-0" />
-              <span>Base Currency: <strong className="text-gray-800">{org.baseCurrency}</strong>. Conversion rates define target currency rates vs base.</span>
-            </div>
-
-            {/* Matrix Table */}
-            <div className="border border-gray-300 overflow-hidden shadow-sm">
-              <table className="min-w-full text-xs text-left divide-y divide-gray-200 select-none">
-                
-                {/* THead */}
-                <thead className="bg-gray-100 text-gray-600 font-bold">
-                  <tr>
-                    <th className="px-4 py-2.5 border-r border-gray-200">Target Currency</th>
-                    <th className="px-4 py-2.5 border-r border-gray-200">Rate vs {org.baseCurrency}</th>
-                    {isAdmin && <th className="px-4 py-2.5 text-center">Actions</th>}
+        {/* Right Side: Exchange Rates Matrix (7 Cols) */}
+        <div className="lg:col-span-7 bg-white border border-gray-300 shadow-sm flex flex-col">
+          <div className="bg-gray-150 px-4 py-2.5 border-b border-gray-300 font-bold text-xs text-gray-700 uppercase tracking-wider">
+            Exchange Rates vs {localBaseCurrency}
+          </div>
+          
+          <div className="p-5 space-y-4">
+            {/* Rates Table */}
+            <div className="border border-gray-200 overflow-x-auto">
+              <table className="w-full text-left text-xs divide-y divide-gray-200">
+                <thead>
+                  <tr className="bg-gray-50 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                    <th className="px-4 py-2 w-1/3">Target Currency</th>
+                    <th className="px-4 py-2 w-1/3">Rate vs 1.00 {localBaseCurrency}</th>
+                    {!isReadOnly && <th className="px-4 py-2 text-right">Actions</th>}
                   </tr>
                 </thead>
-
-                {/* TBody */}
-                <tbody className="divide-y divide-gray-200 bg-white">
-                  {org.currencyRates.map((item, index) => {
-                    const isEditing = editCurrCode === item.currency;
+                <tbody className="divide-y divide-gray-150">
+                  {currencyRates.map((rateObj) => {
+                    const isEditing = editingCurrency === rateObj.currency;
                     return (
-                      <tr
-                        key={item.currency}
-                        className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}
-                      >
-                        {/* Target Currency */}
-                        <td className="px-4 py-2 border-r border-gray-200 font-mono font-bold text-gray-800">
-                          {item.currency}
+                      <tr key={rateObj.currency} className="hover:bg-gray-50">
+                        <td className="px-4 py-2 font-mono font-bold text-gray-700 text-sm">
+                          {rateObj.currency}
                         </td>
-                        
-                        {/* Rate vs Base */}
-                        <td className="px-4 py-2 border-r border-gray-200">
+                        <td className="px-4 py-2 text-sm text-gray-800">
                           {isEditing ? (
                             <input
                               type="number"
                               step="0.0001"
-                              value={editCurrRateVal}
-                              onChange={(e) => setEditCurrRateVal(e.target.value)}
-                              className="border border-primary px-2 py-0.5 w-32 focus:outline-none"
+                              value={editingRateValue}
+                              onChange={(e) => setEditingRateValue(e.target.value === '' ? '' : Number(e.target.value))}
+                              className="border border-gray-300 px-2 py-0.5 w-28 focus:outline-none focus:border-primary font-mono text-sm"
+                              required
                             />
                           ) : (
-                            <span className="font-mono">{item.rate.toFixed(4)}</span>
+                            <span className="font-mono">{rateObj.rate.toFixed(4)}</span>
                           )}
                         </td>
-
-                        {/* Actions */}
-                        {isAdmin && (
-                          <td className="px-4 py-2 text-center select-none">
+                        {!isReadOnly && (
+                          <td className="px-4 py-2 text-right space-x-2">
                             {isEditing ? (
-                              <div className="flex items-center justify-center space-x-1">
+                              <>
                                 <button
-                                  onClick={() => handleSaveCurrencyEdit(item.currency)}
-                                  className="p-1 text-green-600 hover:bg-green-50 rounded-sm cursor-pointer"
-                                  title="Save changes"
+                                  onClick={() => saveEditedRate(rateObj.currency)}
+                                  className="text-green-600 hover:text-green-800 p-0.5 cursor-pointer"
+                                  title="Save Rate"
                                 >
                                   <CheckmarkRegular className="h-4 w-4" />
                                 </button>
                                 <button
-                                  onClick={() => setEditCurrCode(null)}
-                                  className="p-1 text-gray-500 hover:bg-gray-200 rounded-sm cursor-pointer"
-                                  title="Cancel edit"
-                                >
-                                  <DismissRegular className="h-4 w-4" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-center space-x-2">
-                                <button
-                                  onClick={() => handleStartEditCurrency(item.currency, item.rate)}
-                                  className="p-1 text-gray-600 hover:bg-gray-200 rounded-sm cursor-pointer"
-                                  title="Edit rate"
-                                >
-                                  <EditRegular className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => org.deleteCurrencyRate(item.currency)}
-                                  className="p-1 text-red-600 hover:bg-red-50 rounded-sm cursor-pointer"
-                                  title="Delete currency"
-                                >
-                                  <DeleteRegular className="h-4 w-4" />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-
-                  {org.currencyRates.length === 0 && (
-                    <tr>
-                      <td colSpan={isAdmin ? 3 : 2} className="px-4 py-6 text-center text-gray-400 italic">
-                        No conversion rates active in this database.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Add Currency Section (Admin Only) */}
-            {isAdmin && (
-              <form onSubmit={handleAddCurrency} className="bg-gray-50 border border-gray-300 p-4 shadow-inner space-y-4">
-                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block select-none">
-                  Add Conversion Currency
-                </span>
-                
-                <div className="flex flex-col sm:flex-row items-end space-y-3 sm:space-y-0 sm:space-x-3">
-                  <div className="space-y-1 flex-1">
-                    <label className="block text-[10px] text-gray-500 select-none">Currency Code (ISO)</label>
-                    <input
-                      type="text"
-                      maxLength={3}
-                      value={newCurrCode}
-                      onChange={(e) => setNewCurrCode(e.target.value.toUpperCase())}
-                      placeholder="e.g. CAD, JPY"
-                      required
-                      className="w-full border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 focus:border-primary focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1 flex-1">
-                    <label className="block text-[10px] text-gray-500 select-none">Rate vs {org.baseCurrency}</label>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={newCurrRate}
-                      onChange={(e) => setNewCurrRate(e.target.value)}
-                      placeholder="e.g. 1.3620"
-                      required
-                      className="w-full border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 focus:border-primary focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="bg-primary hover:bg-primary-dark text-white font-bold py-1.5 px-4 text-xs shadow-sm flex items-center space-x-1.5 transition-colors cursor-pointer select-none"
-                  >
-                    <AddRegular className="h-4 w-4" />
-                    <span>Add Rate</span>
-                  </button>
-                </div>
-              </form>
-            )}
-
-          </div>
-        )}
-
-        {/* ================================================================ */}
-        {/* COMPANY POOLS PANEL */}
-        {/* ================================================================ */}
-        {activeSubTab === 'companies' && (
-          <div className="space-y-6">
-            
-            {/* Description banner */}
-            <div className="p-3 bg-gray-50 border border-gray-200 text-xs text-gray-600 flex items-center space-x-2 select-none">
-              <BuildingMultipleRegular className="h-4 w-4 text-primary shrink-0" />
-              <span>Define distinct corporate entity company pools for crew assignments and structural organization.</span>
-            </div>
-
-            {/* Grid Table */}
-            <div className="border border-gray-300 overflow-hidden shadow-sm">
-              <table className="min-w-full text-xs text-left divide-y divide-gray-200 select-none">
-                
-                <thead className="bg-gray-100 text-gray-600 font-bold">
-                  <tr>
-                    <th className="px-4 py-2.5 border-r border-gray-200">Company Identity</th>
-                    <th className="px-4 py-2.5 border-r border-gray-200">Assignment Pool Type</th>
-                    {isAdmin && <th className="px-4 py-2.5 text-center">Actions</th>}
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-gray-200 bg-white">
-                  {org.companies.map((comp, index) => {
-                    const isEditing = editCompId === comp.id;
-                    const poolTypeLabels = {
-                      crew: 'Crew Pool Only',
-                      vessel: 'Vessel Pool Only',
-                      both: 'Combined (Crew & Vessel)',
-                    };
-                    return (
-                      <tr
-                        key={comp.id}
-                        className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}
-                      >
-                        {/* Company Name */}
-                        <td className="px-4 py-2 border-r border-gray-200">
-                          {isEditing ? (
-                            <input
-                              type="text"
-                              value={editCompName}
-                              onChange={(e) => setEditCompName(e.target.value)}
-                              className="border border-primary px-2 py-0.5 w-full max-w-sm focus:outline-none"
-                            />
-                          ) : (
-                            <span className="font-semibold text-gray-800 select-text">{comp.name}</span>
-                          )}
-                        </td>
-
-                        {/* Pool Type */}
-                        <td className="px-4 py-2 border-r border-gray-200">
-                          {isEditing ? (
-                            <select
-                              value={editCompPool}
-                              onChange={(e) => setEditCompPool(e.target.value as any)}
-                              className="border border-primary px-1 py-0.5 focus:outline-none bg-white text-xs"
-                            >
-                              <option value="crew">Crew Pool Only</option>
-                              <option value="vessel">Vessel Pool Only</option>
-                              <option value="both">Combined (Crew & Vessel)</option>
-                            </select>
-                          ) : (
-                            <span className="capitalize">{poolTypeLabels[comp.poolType]}</span>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        {isAdmin && (
-                          <td className="px-4 py-2 text-center">
-                            {isEditing ? (
-                              <div className="flex items-center justify-center space-x-1">
-                                <button
-                                  onClick={() => handleSaveCompanyEdit(comp.id)}
-                                  className="p-1 text-green-600 hover:bg-green-50 rounded-sm cursor-pointer"
-                                  title="Save company"
-                                >
-                                  <CheckmarkRegular className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => setEditCompId(null)}
-                                  className="p-1 text-gray-500 hover:bg-gray-200 rounded-sm cursor-pointer"
+                                  onClick={() => setEditingCurrency(null)}
+                                  className="text-gray-400 hover:text-gray-600 p-0.5 cursor-pointer"
                                   title="Cancel"
                                 >
                                   <DismissRegular className="h-4 w-4" />
                                 </button>
-                              </div>
+                              </>
                             ) : (
-                              <div className="flex items-center justify-center space-x-2">
+                              <>
                                 <button
-                                  onClick={() => handleStartEditCompany(comp.id, comp.name, comp.poolType)}
-                                  className="p-1 text-gray-600 hover:bg-gray-200 rounded-sm cursor-pointer"
-                                  title="Edit company"
+                                  onClick={() => startEditingRate(rateObj.currency, rateObj.rate)}
+                                  className="text-primary hover:text-primary-dark cursor-pointer text-[11px] font-semibold"
                                 >
-                                  <EditRegular className="h-4 w-4" />
+                                  Edit
                                 </button>
                                 <button
-                                  onClick={() => org.deleteCompany(comp.id)}
-                                  className="p-1 text-red-600 hover:bg-red-50 rounded-sm cursor-pointer"
-                                  title="Delete company"
+                                  onClick={() => deleteCurrencyRate(rateObj.currency)}
+                                  className="text-red-500 hover:text-red-700 p-0.5 cursor-pointer align-middle"
+                                  title="Delete Currency"
                                 >
-                                  <DeleteRegular className="h-4 w-4" />
+                                  <DeleteRegular className="h-3.5 w-3.5" />
                                 </button>
-                              </div>
+                              </>
                             )}
                           </td>
                         )}
                       </tr>
                     );
                   })}
-
-                  {org.companies.length === 0 && (
+                  {currencyRates.length === 0 && (
                     <tr>
-                      <td colSpan={isAdmin ? 3 : 2} className="px-4 py-6 text-center text-gray-400 italic">
-                        No corporate pools defined.
+                      <td colSpan={3} className="px-4 py-4 text-center text-gray-400 italic">
+                        No conversion rates defined.
                       </td>
                     </tr>
                   )}
@@ -579,52 +338,202 @@ export const OrgSetup: React.FC = () => {
               </table>
             </div>
 
-            {/* Add Company Section (Admin Only) */}
-            {isAdmin && (
-              <form onSubmit={handleAddCompany} className="bg-gray-50 border border-gray-300 p-4 shadow-inner space-y-4">
-                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block select-none">
-                  Add Corporate Company Pool
-                </span>
-                
-                <div className="flex flex-col sm:flex-row items-end space-y-3 sm:space-y-0 sm:space-x-3">
-                  <div className="space-y-1 flex-1">
-                    <label className="block text-[10px] text-gray-500 select-none">Company Name</label>
-                    <input
-                      type="text"
-                      value={newCompName}
-                      onChange={(e) => setNewCompName(e.target.value)}
-                      placeholder="e.g. Star Ocean Transports"
-                      required
-                      className="w-full border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 focus:border-primary focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1 flex-1">
-                    <label className="block text-[10px] text-gray-500 select-none">Pool Classification</label>
-                    <select
-                      value={newCompPool}
-                      onChange={(e) => setNewCompPool(e.target.value as any)}
-                      className="w-full border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 focus:border-primary focus:outline-none"
-                    >
-                      <option value="crew">Crew Pool Only</option>
-                      <option value="vessel">Vessel Pool Only</option>
-                      <option value="both">Combined (Crew & Vessel)</option>
-                    </select>
-                  </div>
-                  <button
-                    type="submit"
-                    className="bg-primary hover:bg-primary-dark text-white font-bold py-1.5 px-4 text-xs shadow-sm flex items-center space-x-1.5 transition-colors cursor-pointer select-none"
-                  >
-                    <AddRegular className="h-4 w-4" />
-                    <span>Add Company</span>
-                  </button>
+            {/* Add Rate Box */}
+            {!isReadOnly && (
+              <form onSubmit={handleAddRate} className="bg-gray-50 border border-gray-200 p-3 flex flex-wrap gap-3 items-end">
+                <div className="space-y-1">
+                  <span className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider">
+                    Currency Code
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={3}
+                    value={newCurrency}
+                    onChange={(e) => setNewCurrency(e.target.value)}
+                    placeholder="e.g. CAD"
+                    required
+                    className="border border-gray-300 bg-white px-2 py-1 text-xs focus:outline-none focus:border-primary uppercase font-mono w-24"
+                  />
                 </div>
+                <div className="space-y-1">
+                  <span className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider">
+                    Rate vs Base
+                  </span>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={newRate}
+                    onChange={(e) => setNewRate(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="e.g. 1.3620"
+                    required
+                    className="border border-gray-300 bg-white px-2 py-1 text-xs focus:outline-none focus:border-primary font-mono w-28"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="bg-primary hover:bg-primary-dark text-white font-bold py-1 px-3 text-xs shadow-sm flex items-center space-x-1 cursor-pointer h-7"
+                >
+                  <AddRegular className="h-3.5 w-3.5" />
+                  <span>Add Currency</span>
+                </button>
               </form>
             )}
-
           </div>
-        )}
+        </div>
 
       </div>
+
+      {/* 3. Company Pools Section (Bottom block) */}
+      <div className="bg-white border border-gray-300 shadow-sm flex flex-col">
+        <div className="bg-gray-150 px-4 py-2.5 border-b border-gray-300 font-bold text-xs text-gray-700 uppercase tracking-wider">
+          Company Pools & Operations
+        </div>
+        
+        <div className="p-5 space-y-4">
+          <div className="border border-gray-200 overflow-x-auto">
+            <table className="w-full text-left text-xs divide-y divide-gray-200">
+              <thead>
+                <tr className="bg-gray-50 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                  <th className="px-4 py-2 w-1/2">Company Name</th>
+                  <th className="px-4 py-2 w-1/4">Operations Pool Type</th>
+                  {!isReadOnly && <th className="px-4 py-2 text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-150">
+                {companies.map((company) => {
+                  const isEditing = editingCompanyId === company.id;
+                  return (
+                    <tr key={company.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-2 text-sm text-gray-800">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={editingCompanyName}
+                            onChange={(e) => setEditingCompanyName(e.target.value)}
+                            className="border border-gray-300 px-2 py-0.5 w-full max-w-md focus:outline-none focus:border-primary text-sm font-semibold"
+                            required
+                          />
+                        ) : (
+                          <span className="font-semibold">{company.name}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-xs">
+                        {isEditing ? (
+                          <select
+                            value={editingCompanyPool}
+                            onChange={(e) => setEditingCompanyPool(e.target.value as 'crew' | 'vessel' | 'both')}
+                            className="border border-gray-300 px-2 py-0.5 focus:outline-none focus:border-primary text-xs"
+                          >
+                            <option value="crew">Crew Pool Only</option>
+                            <option value="vessel">Vessel Pool Only</option>
+                            <option value="both">Both (Crew & Vessel)</option>
+                          </select>
+                        ) : (
+                          <span className={`px-2 py-0.5 border text-[10px] font-bold uppercase ${
+                            company.poolType === 'crew'
+                              ? 'bg-blue-50 border-blue-200 text-blue-700'
+                              : company.poolType === 'vessel'
+                              ? 'bg-orange-50 border-orange-200 text-orange-700'
+                              : 'bg-green-50 border-green-200 text-green-700'
+                          }`}>
+                            {company.poolType}
+                          </span>
+                        )}
+                      </td>
+                      {!isReadOnly && (
+                        <td className="px-4 py-2 text-right space-x-2">
+                          {isEditing ? (
+                            <>
+                              <button
+                                onClick={() => saveEditedCompany(company.id)}
+                                className="text-green-600 hover:text-green-800 p-0.5 cursor-pointer"
+                                title="Save Company"
+                              >
+                                <CheckmarkRegular className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={() => setEditingCompanyId(null)}
+                                className="text-gray-400 hover:text-gray-600 p-0.5 cursor-pointer"
+                                title="Cancel"
+                              >
+                                <DismissRegular className="h-4 w-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => startEditingCompany(company)}
+                                className="text-primary hover:text-primary-dark cursor-pointer text-[11px] font-semibold"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => deleteCompany(company.id)}
+                                className="text-red-500 hover:text-red-700 p-0.5 cursor-pointer align-middle"
+                                title="Delete Company"
+                              >
+                                <DeleteRegular className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+                {companies.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-4 text-center text-gray-400 italic">
+                      No companies defined.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Add Company Box */}
+          {!isReadOnly && (
+            <form onSubmit={handleAddCompany} className="bg-gray-50 border border-gray-200 p-3 flex flex-wrap gap-3 items-end">
+              <div className="space-y-1 flex-1 min-w-[200px]">
+                <span className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider">
+                  Company Name
+                </span>
+                <input
+                  type="text"
+                  value={newCompanyName}
+                  onChange={(e) => setNewCompanyName(e.target.value)}
+                  placeholder="e.g. Pacific Ship Management Ltd"
+                  required
+                  className="border border-gray-300 bg-white px-2 py-1 text-xs focus:outline-none focus:border-primary w-full"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider">
+                  Operations Pool Type
+                </span>
+                <select
+                  value={newCompanyPool}
+                  onChange={(e) => setNewCompanyPool(e.target.value as 'crew' | 'vessel' | 'both')}
+                  className="border border-gray-300 bg-white px-2 py-1 text-xs focus:outline-none focus:border-primary w-40"
+                >
+                  <option value="crew">Crew Pool Only</option>
+                  <option value="vessel">Vessel Pool Only</option>
+                  <option value="both">Both (Crew & Vessel)</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="bg-primary hover:bg-primary-dark text-white font-bold py-1 px-3 text-xs shadow-sm flex items-center space-x-1 cursor-pointer h-7"
+              >
+                <AddRegular className="h-3.5 w-3.5" />
+                <span>Add Company</span>
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+
     </div>
   );
 };

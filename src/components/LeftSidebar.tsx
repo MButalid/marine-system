@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCrewStore } from '../stores/crewStore';
 import {
   NavigationRegular,
   PanelLeftContractRegular,
@@ -11,7 +12,7 @@ import {
 
 export const LeftSidebar: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
-  const [activeFilter, setActiveFilter] = useState<string>('all');
+  const { activeFilter, setActiveFilter } = useCrewStore();
 
   const filters = [
     { id: 'all', label: 'All Crew (Standard)', icon: NavigationRegular },

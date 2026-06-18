@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTabStore } from '../stores/tabStore';
 import { useAuthStore } from '../stores/authStore';
+import { useCrewStore } from '../stores/crewStore';
 import {
   PeopleRegular,
   BuildingRegular,
@@ -14,7 +15,8 @@ import {
   BookDatabaseRegular,
   DeveloperBoardRegular,
   HistoryRegular,
-  InfoRegular
+  InfoRegular,
+  AddRegular
 } from '@fluentui/react-icons';
 
 type ActiveMenu = 'Modules' | 'Datagroups' | 'Reports' | 'Payroll' | 'View' | 'Tools' | 'Setup' | 'Service Desk';
@@ -24,6 +26,13 @@ export const Ribbon: React.FC = () => {
   const addTab = useTabStore((state) => state.addTab);
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
+  const isReadOnly = user?.role === 'viewer';
+
+  const handleAddCrew = () => {
+    addTab({ id: 'crew-list', title: 'Crew List - Standard' });
+    useCrewStore.getState().setSelectedCrewId(null);
+    useCrewStore.getState().setDrawerOpen(true);
+  };
 
   const menus: ActiveMenu[] = [
     'Modules',
@@ -93,13 +102,21 @@ export const Ribbon: React.FC = () => {
                 </button>
                 
                 {/* Small Buttons Column */}
-                <div className="flex flex-col justify-center space-y-1 pl-1">
+                <div className="flex flex-col justify-center space-y-0.5 pl-1">
+                  {!isReadOnly && (
+                    <button
+                      onClick={handleAddCrew}
+                      className="flex items-center space-x-1.5 px-1.5 py-0.5 rounded-sm hover:bg-primary-light hover:text-primary text-[11px] font-medium text-gray-750 cursor-pointer"
+                    >
+                      <AddRegular className="h-3.5 w-3.5 text-primary" />
+                      <span>Add Crew</span>
+                    </button>
+                  )}
                   <button
-                    disabled
-                    className="flex items-center space-x-1.5 px-1.5 py-0.5 rounded-sm text-gray-400 cursor-not-allowed text-[11px]"
-                    title="Available in MVP 2"
+                    onClick={() => addTab({ id: 'rotation-plan', title: 'Rotation Plan' })}
+                    className="flex items-center space-x-1.5 px-1.5 py-0.5 rounded-sm hover:bg-primary-light hover:text-primary text-[11px] font-medium text-gray-755 cursor-pointer"
                   >
-                    <DeveloperBoardRegular className="h-4 w-4 text-gray-400" />
+                    <DeveloperBoardRegular className="h-3.5 w-3.5 text-primary" />
                     <span>Rotation Plan</span>
                   </button>
                   <button
@@ -107,7 +124,7 @@ export const Ribbon: React.FC = () => {
                     className="flex items-center space-x-1.5 px-1.5 py-0.5 rounded-sm text-gray-400 cursor-not-allowed text-[11px]"
                     title="Available in MVP 2"
                   >
-                    <HistoryRegular className="h-4 w-4 text-gray-400" />
+                    <HistoryRegular className="h-3.5 w-3.5 text-gray-400" />
                     <span>Crew Change</span>
                   </button>
                 </div>

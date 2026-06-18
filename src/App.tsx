@@ -5,6 +5,7 @@ import { Ribbon } from './components/Ribbon';
 import { OrgHeader } from './components/OrgHeader';
 import { LeftSidebar } from './components/LeftSidebar';
 import { TabWorkspace } from './components/TabWorkspace';
+import { CrewDrawer } from './components/CrewDrawer';
 
 const App: React.FC = () => {
   const { isAuthenticated, checkAuth } = useAuthStore();
@@ -55,6 +56,9 @@ const App: React.FC = () => {
           <span>Adonis HR Clone MVP 1 v1.0.0</span>
         </div>
       </div>
+
+      {/* Global Crew Drawer (Slides in on demand) */}
+      <CrewDrawer />
       
     </div>
   );

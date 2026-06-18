@@ -50,12 +50,15 @@ export const useOrgStore = create<OrgState>((set) => {
   const savedState = localStorage.getItem('adonis_org_settings');
   const parsed = savedState ? JSON.parse(savedState) : null;
 
+  const initialRates = parsed && Array.isArray(parsed.currencyRates) && parsed.currencyRates.length > 0 ? parsed.currencyRates : DEFAULT_RATES;
+  const initialCompanies = parsed && Array.isArray(parsed.companies) && parsed.companies.length > 0 ? parsed.companies : DEFAULT_COMPANIES;
+
   return {
     name: parsed?.name || 'Adonis Shipping Group',
     logo: parsed?.logo || PRESEEDED_LOGO,
     baseCurrency: parsed?.baseCurrency || 'USD',
-    currencyRates: parsed?.currencyRates || DEFAULT_RATES,
-    companies: parsed?.companies || DEFAULT_COMPANIES,
+    currencyRates: initialRates,
+    companies: initialCompanies,
 
     updateOrgDetails: (name, logo, baseCurrency) => {
       set((state) => {
