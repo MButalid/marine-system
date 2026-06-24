@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTabStore } from '../stores/tabStore';
 import { useAuthStore } from '../stores/authStore';
 import { useCrewStore } from '../stores/crewStore';
+import { exportToCSV, printDataset } from '../utils/exportUtils';
 import {
   PeopleRegular,
   BuildingRegular,
@@ -24,6 +25,7 @@ type ActiveMenu = 'Modules' | 'Datagroups' | 'Reports' | 'Payroll' | 'View' | 'T
 export const Ribbon: React.FC = () => {
   const [activeMenu, setActiveMenu] = useState<ActiveMenu>('Modules');
   const addTab = useTabStore((state) => state.addTab);
+  const activeTabId = useTabStore((state) => state.activeTabId);
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
   const isReadOnly = user?.role === 'viewer';
@@ -120,11 +122,10 @@ export const Ribbon: React.FC = () => {
                     <span>Rotation Plan</span>
                   </button>
                   <button
-                    disabled
-                    className="flex items-center space-x-1.5 px-1.5 py-0.5 rounded-sm text-gray-400 cursor-not-allowed text-[11px]"
-                    title="Available in MVP 2"
+                    onClick={() => addTab({ id: 'crew-change', title: 'Crew Change' })}
+                    className="flex items-center space-x-1.5 px-1.5 py-0.5 rounded-sm hover:bg-primary-light hover:text-primary text-[11px] font-medium text-gray-755 cursor-pointer"
                   >
-                    <HistoryRegular className="h-3.5 w-3.5 text-gray-400" />
+                    <HistoryRegular className="h-3.5 w-3.5 text-primary" />
                     <span>Crew Change</span>
                   </button>
                 </div>
@@ -136,18 +137,20 @@ export const Ribbon: React.FC = () => {
             <div className="flex flex-col justify-between border-r border-gray-200 px-3">
               <div className="flex items-center space-x-2 h-full">
                 <button
-                  disabled
-                  className="flex flex-col items-center justify-center w-14 px-1 text-gray-400 cursor-not-allowed"
+                  onClick={() => printDataset(activeTabId)}
+                  className="flex flex-col items-center justify-center w-14 px-1 rounded-sm hover:bg-primary-light hover:text-primary-dark transition-all duration-700 cursor-pointer group"
+                  title="Print active view data"
                 >
-                  <PrintRegular className="h-7 w-7 text-gray-300" />
-                  <span className="text-[10px] text-center leading-3 mt-0.5">Quick Print</span>
+                  <PrintRegular className="h-7 w-7 text-primary group-hover:scale-105 transition-transform" />
+                  <span className="text-[10px] text-center leading-3 mt-0.5 font-medium">Quick Print</span>
                 </button>
                 <button
-                  disabled
-                  className="flex flex-col items-center justify-center w-14 px-1 text-gray-400 cursor-not-allowed"
+                  onClick={() => exportToCSV(activeTabId)}
+                  className="flex flex-col items-center justify-center w-14 px-1 rounded-sm hover:bg-primary-light hover:text-primary-dark transition-all duration-700 cursor-pointer group"
+                  title="Export active grid table to CSV"
                 >
-                  <TableRegular className="h-7 w-7 text-gray-300" />
-                  <span className="text-[10px] text-center leading-3 mt-0.5">Export Grid</span>
+                  <TableRegular className="h-7 w-7 text-primary group-hover:scale-105 transition-transform" />
+                  <span className="text-[10px] text-center leading-3 mt-0.5 font-medium">Export Grid</span>
                 </button>
               </div>
               <span className="text-[9px] text-gray-400 text-center uppercase tracking-wider font-semibold">Output</span>

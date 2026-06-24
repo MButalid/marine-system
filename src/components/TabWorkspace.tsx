@@ -9,6 +9,7 @@ import { DocTypesSetup } from './DocTypesSetup';
 import { CertTypesSetup } from './CertTypesSetup';
 import { CrewList } from './CrewList';
 import { RotationPlan } from './RotationPlan';
+import { CrewChange } from './CrewChange';
 
 export const TabWorkspace: React.FC = () => {
   const { tabs, activeTabId, setActiveTabId, closeTab } = useTabStore();
@@ -36,6 +37,8 @@ export const TabWorkspace: React.FC = () => {
         return <CertTypesSetup />;
       case 'rotation-plan':
         return <RotationPlan />;
+      case 'crew-change':
+        return <CrewChange />;
       default:
         return (
           <div className="flex-1 bg-gray-50 flex items-center justify-center">

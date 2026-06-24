@@ -15,6 +15,26 @@ import {
   TimerRegular
 } from '@fluentui/react-icons';
 
+// Helper: Parse YYYY-MM-DD date string as a local Date object to prevent timezone shifts
+const parseLocalDate = (dateStr: string) => {
+  const parts = dateStr.split('-');
+  if (parts.length === 3) {
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1; // 0-indexed month
+    const day = parseInt(parts[2], 10);
+    return new Date(year, month, day);
+  }
+  return new Date(dateStr);
+};
+
+// Helper: Format a Date object to YYYY-MM-DD in local time
+const getLocalYYYYMMDD = (date: Date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const RotationPlan: React.FC = () => {
   const user = useAuthStore((state) => state.user);
   const isReadOnly = user?.role === 'viewer';
@@ -109,8 +129,8 @@ export const RotationPlan: React.FC = () => {
 
   // Helper: Get bar left & width percentage
   const getBarLayout = (startDateStr: string, endDateStr: string) => {
-    const rotStart = new Date(startDateStr);
-    const rotEnd = new Date(endDateStr);
+    const rotStart = parseLocalDate(startDateStr);
+    const rotEnd = parseLocalDate(endDateStr);
     const startMs = timelineConfig.start.getTime();
     const endMs = timelineConfig.end.getTime();
 
@@ -134,11 +154,11 @@ export const RotationPlan: React.FC = () => {
     setFormCrewId(crewId || crewMembers[0]?.id || '');
     setFormCompanyId(companies[0]?.id || '');
     
-    // Default to today and + 30 days
-    const todayStr = new Date().toISOString().split('T')[0];
+    // Default to local today and + 30 days
+    const todayStr = getLocalYYYYMMDD();
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 30);
-    const futureStr = futureDate.toISOString().split('T')[0];
+    const futureStr = getLocalYYYYMMDD(futureDate);
     
     setFormStartDate(todayStr);
     setFormEndDate(futureStr);
@@ -165,7 +185,7 @@ export const RotationPlan: React.FC = () => {
       return;
     }
 
-    if (new Date(formStartDate) > new Date(formEndDate)) {
+    if (parseLocalDate(formStartDate) > parseLocalDate(formEndDate)) {
       alert('Start Date cannot be after End Date.');
       return;
     }
@@ -324,7 +344,7 @@ export const RotationPlan: React.FC = () => {
             </div>
 
             {/* Timeline Row Rows Grid */}
-            <div className="flex-1 divide-y divide-gray-250 bg-white">
+            <div className="flex-1 divide-y divide-gray-200 bg-white">
               {crewMembers.map((crew) => {
                 const crewRotations = rotations.filter((r) => r.crewId === crew.id);
 
@@ -345,7 +365,7 @@ export const RotationPlan: React.FC = () => {
                     </div>
 
                     {/* Gantt Bars Display Container */}
-                    <div className="absolute inset-x-0 inset-y-2 z-10 relative">
+                    <div className="absolute inset-x-0 inset-y-2 z-10">
                       {crewRotations.map((rot) => {
                         const layout = getBarLayout(rot.startDate, rot.endDate);
                         if (!layout) return null; // out of scope
